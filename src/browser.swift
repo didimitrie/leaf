@@ -286,6 +286,7 @@ final class PaneWindow: NSWindow {
 struct Pick {
     let label: String
     let element: String
+    var brief: String = ""
     var id: Int = 0
     var rect: CGRect?
 }
@@ -1594,6 +1595,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
             r.count == 4 ? CGRect(x: r[0].doubleValue, y: r[1].doubleValue, width: r[2].doubleValue, height: r[3].doubleValue) : nil
         }
         picks.append(Pick(label: label, element: String(element.prefix(20_000)),
+                          brief: String((body["brief"] as? String ?? "").prefix(300)),
                           id: (body["id"] as? NSNumber)?.intValue ?? 0, rect: rect))
         let comment = (body["comment"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !comment.isEmpty && composer.field.stringValue.isEmpty { composer.field.stringValue = comment }
@@ -1683,6 +1685,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
             "url": String(pickedPage.url.prefix(2000)),
             "title": String(pickedPage.title.prefix(300)),
             "elements": picks.map(\.element),
+            "briefs": picks.map(\.brief),
         ]
         var marks: [CGRect?] = picks.map(\.rect)
         // Where the picked elements are now, since the page may have

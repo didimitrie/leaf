@@ -228,7 +228,13 @@ enum PageScripts {
           }
           const label = found.length && found[0].name ? found[0].name
             : "<" + el.tagName.toLowerCase() + (el.classList[0] ? "." + el.classList[0] : "") + ">";
-          return { text, label };
+          // One line for the agent's prompt: tag, its name as a person
+          // reads it, and the innermost component with its file.
+          const named = cut((el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("alt") ||
+            el.getAttribute("placeholder") || el.innerText || el.textContent || "").replace(/\s+/g, " ").trim(), 50);
+          let brief = el.tagName.toLowerCase() + (named ? ' "' + named.replace(/"/g, "'") + '"' : "");
+          if (found.length && found[0].name) brief += " in " + found[0].name + (found[0].file ? " (" + found[0].file + ")" : "");
+          return { text, label, brief };
         };
         const show = (el) => {
           current = el;
@@ -244,8 +250,8 @@ enum PageScripts {
           if (!el) return;
           const id = next++;
           picked.set(id, el);
-          const { text, label } = describe(el);
-          post({ element: text, label, comment: "", id, rect: rectOf(el) });
+          const { text, label, brief } = describe(el);
+          post({ element: text, label, brief, comment: "", id, rect: rectOf(el) });
           if (!more) api.deactivate();
         };
         const swallow = (event) => {

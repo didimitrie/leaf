@@ -25,7 +25,7 @@ In WebKit, click, scroll, type and paste as in Safari. Its `cmd` shortcuts work 
 
 Change these under `[keys.browser]`. Copying puts the text on the clipboard of the device you're on, phone included. `<select>` menus and right-click menus open as lists over the page. A page's alerts, confirmations and prompts, and its requests to upload files, open as dialogs in the pane; uploads take a path on the Mac.
 
-To point at UI, press `alt+p` (or the pointer button in the bar) and click an element. `shift`+click adds more, `↑` and `↓` move to the parent and back, and `esc` stops. Type a question in the card at the bottom and press `enter`. Your agent gets the page's title and address, each element with its HTML, a selector and its place in the viewport, and a screenshot of the page with the elements outlined and numbered. On development builds of React, Vue, Svelte and Angular it also gets the components and source files behind each element. The picker works on any page.
+To point at UI, press `alt+p` (or the pointer button in the bar) and click an element. `shift`+click adds more, `↑` and `↓` move to the parent and back, and `esc` stops. Type a question in the card at the bottom and press `enter`. Your agent gets one line: your question and `[leaf pick ~/Library/Caches/leaf/picks/<id>.md]`. That file holds the page's title and address, then each element numbered with its name, HTML, selector and place in the viewport, and on development builds of React, Vue, Svelte and Angular the components and source files behind it. It names `<id>.png`, a screenshot with the elements outlined and numbered. Picks are removed after a day. The picker works on any page.
 
 ## Driving the browser from an agent
 

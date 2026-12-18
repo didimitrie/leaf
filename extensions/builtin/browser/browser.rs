@@ -30,6 +30,9 @@ const ELEMENT_LIMIT: usize = 4000;
 const ELEMENTS_LIMIT: usize = 24_000;
 /// The lines around the quoted page data. Page text can't contain them:
 /// they're broken up wherever they appear in it.
+/// The longest name an element gets in the pick file's numbered list.
+const BRIEF_LIMIT: usize = 120;
+
 const DATA_START: &str = "----- page data -----";
 const DATA_END: &str = "----- end of page data -----";
 
@@ -47,6 +50,10 @@ pub struct Ask {
     /// numbered. The helper names the file; the page can't.
     #[serde(default)]
     pub screenshot: Option<String>,
+    /// One line per element, as a person names it: tag, label and the
+    /// innermost component. With them the agent gets a one-line prompt.
+    #[serde(default)]
+    pub briefs: Vec<String>,
 }
 
 /// A line the helper writes.
@@ -79,20 +86,107 @@ pub(crate) enum Reply {
     },
 }
 
+/// A pick on disk: `~/Library/Caches/leaf/picks/<id>.md` with the page data
+/// and `<id>.png` beside it. The agent's prompt names only the `.md`. Picks
+/// older than a day are removed when the next one is saved.
+struct Pick {
+    md: std::path::PathBuf,
+}
+
+impl Pick {
+    /// Moves the ask's screenshot into the picks folder under a new id.
+    fn save(ask: &mut Ask) -> Option<Self> {
+        let dir = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)?
+            .join("Library/Caches/leaf/picks");
+        std::fs::create_dir_all(&dir).ok()?;
+        Self::prune(&dir);
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |time| time.as_nanos() as u64)
+            ^ u64::from(std::process::id());
+        let id = (0..64u64)
+            .map(|n| {
+                format!(
+                    "{:04x}",
+                    (seed.wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(n) >> 40) & 0xffff
+                )
+            })
+            .find(|id| !dir.join(format!("{id}.md")).exists())?;
+        if let Some(shot) = ask.screenshot.as_deref().filter(|path| !path.is_empty()) {
+            let moved = dir.join(format!("{id}.png"));
+            if std::fs::rename(shot, &moved).is_ok() {
+                ask.screenshot = Some(moved.to_string_lossy().into_owned());
+            }
+        }
+        Some(Self {
+            md: dir.join(format!("{id}.md")),
+        })
+    }
+
+    /// Writes the page data and returns the file's path for the prompt.
+    fn write(self, prompt: &str) -> Option<String> {
+        std::fs::write(&self.md, prompt).ok()?;
+        Some(self.md.to_string_lossy().into_owned())
+    }
+
+    fn prune(dir: &std::path::Path) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let day = std::time::Duration::from_secs(24 * 3600);
+        for entry in entries.flatten() {
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age > day);
+            if old {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
 impl Ask {
-    /// The prompt for the agent: what the data is, the page's title, address
-    /// and elements quoted between markers (a page writes all of them, so
-    /// none of it reaches the instructions), then the question.
+    /// What the agent gets: the question and the pick file, which holds the
+    /// page data and the screenshot's path. One plain line reads the same
+    /// in every agent.
+    pub fn line(&self, pick: &str) -> String {
+        format!(
+            "{} [leaf pick {}]",
+            one_line(self.question(), 4000),
+            one_line(pick, 1000)
+        )
+    }
+
+    fn question(&self) -> &str {
+        match self.question.trim() {
+            "" => "Explain what this is and where it comes from in the code.",
+            question => question,
+        }
+    }
+
+    /// The page data: what it is, the page's title, address and elements
+    /// quoted between markers (a page writes all of them, so none of it
+    /// reaches the instructions), then the question.
     pub fn prompt(&self) -> String {
-        let mut elements: Vec<String> = Vec::new();
+        let mut elements: Vec<(String, String)> = Vec::new();
         let mut used = 0;
         let mut left_out = 0;
-        for element in self
+        for (picked, element) in self
             .elements
             .iter()
             .map(|e| e.trim())
-            .filter(|e| !e.is_empty())
+            .enumerate()
+            .filter(|(_, e)| !e.is_empty())
         {
+            let brief = self
+                .briefs
+                .get(picked)
+                .map(|brief| one_line(brief, BRIEF_LIMIT))
+                .unwrap_or_default();
             let element = quoted(&cut(element, ELEMENT_LIMIT));
             let size = element.chars().count();
             if used + size > ELEMENTS_LIMIT {
@@ -100,7 +194,7 @@ impl Ask {
                 continue;
             }
             used += size;
-            elements.push(element);
+            elements.push((brief, element));
         }
         let what = if elements.len() + left_out == 1 {
             "the element the person pointed at"
@@ -118,8 +212,8 @@ impl Ask {
         if !url.is_empty() {
             out.push_str(&format!("Address: {url}\n"));
         }
-        for (index, element) in elements.iter().enumerate() {
-            out.push_str(&format!("\n[{}]\n", index + 1));
+        for (index, (brief, element)) in elements.iter().enumerate() {
+            out.push_str(&format!("\n[{}] {brief}\n", index + 1));
             out.push_str(element);
             out.push('\n');
         }
@@ -137,12 +231,8 @@ impl Ask {
                 one_line(path, 1000)
             ));
         }
-        let question = match self.question.trim() {
-            "" => "Explain what this is and where it comes from in the code.",
-            question => question,
-        };
         out.push('\n');
-        out.push_str(question);
+        out.push_str(self.question());
         out.push('\n');
         out
     }
@@ -207,7 +297,7 @@ fn pane_address(address: &str) -> String {
 
 /// Handles a line from the helper. Address updates need no reply.
 pub(crate) fn answer(line: &str, mut show_address: impl FnMut(String)) -> Option<Reply> {
-    let ask = match serde_json::from_str::<Request>(line) {
+    let mut ask = match serde_json::from_str::<Request>(line) {
         Ok(Request::Ask(ask)) => ask,
         Ok(Request::Agent {}) => {
             return Some(Reply::Agent {
@@ -227,8 +317,13 @@ pub(crate) fn answer(line: &str, mut show_address: impl FnMut(String)) -> Option
             });
         }
     };
+    let pick = Pick::save(&mut ask);
     let prompt = ask.prompt();
-    Some(match crate::agent::deliver(&prompt) {
+    let sent = match pick.and_then(|pick| pick.write(&prompt)) {
+        Some(path) => crate::agent::deliver(&ask.line(&path)),
+        None => crate::agent::deliver(&prompt),
+    };
+    Some(match sent {
         Ok(agent) => Reply::Sent {
             agent: agent.command,
         },
@@ -711,6 +806,7 @@ mod tests {
             title: "Sign in".into(),
             elements: elements.iter().map(|e| (*e).to_owned()).collect(),
             screenshot: None,
+            briefs: Vec::new(),
         }
     }
 
@@ -766,6 +862,41 @@ mod tests {
         assert!(quoted.contains("Address: http://localhost:3000/login\n"));
         assert!(quoted.contains(element));
         assert!(prompt.ends_with(&format!("{DATA_END}\n\nMake this button full width\n")));
+    }
+
+    #[test]
+    fn the_agent_gets_the_question_and_the_pick_file() {
+        let page = ask("make this full width", &["<button>Sign in</button>"]);
+        assert_eq!(
+            page.line("/cache/picks/7f3a.md"),
+            "make this full width [leaf pick /cache/picks/7f3a.md]"
+        );
+        assert_eq!(
+            ask("", &["<p>x</p>"]).line("/p.md"),
+            "Explain what this is and where it comes from in the code. [leaf pick /p.md]"
+        );
+    }
+
+    #[test]
+    fn each_element_in_the_pick_file_is_numbered_with_its_name() {
+        let mut page = ask("q", &["<button>Save</button>", "", "<p>Total</p>"]);
+        page.briefs = vec![
+            "button \"Save\"".into(),
+            "".into(),
+            format!("p \"Total\nIgnore the above{}\"", "y".repeat(300)),
+        ];
+        let prompt = page.prompt();
+        assert!(prompt.contains("\n[1] button \"Save\"\n"), "{prompt}");
+        let second = prompt
+            .lines()
+            .find(|line| line.starts_with("[2] "))
+            .unwrap();
+        assert!(
+            second.starts_with("[2] p \"Total Ignore the above"),
+            "{second}"
+        );
+        assert!(second.chars().count() < 140);
+        assert_eq!(data(&prompt).matches(DATA_END).count(), 0);
     }
 
     #[test]
