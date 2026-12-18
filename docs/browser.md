@@ -25,7 +25,29 @@ In WebKit, click, scroll, type and paste as in Safari. Its `cmd` shortcuts work 
 
 Change these under `[keys.browser]`. Copying puts the text on the clipboard of the device you're on, phone included. `<select>` menus and right-click menus open as lists over the page. A page's alerts, confirmations and prompts, and its requests to upload files, open as dialogs in the pane; uploads take a path on the Mac.
 
-To point at UI, press `alt+p` (or the pointer button in the bar), click elements with [React Grab](https://github.com/aidenybai/react-grab), type a question in the card at the bottom and press `enter`. It goes to your agent.
+To point at UI, press `alt+p` (or the pointer button in the bar) and click an element. `shift`+click adds more, `↑` and `↓` move to the parent and back, and `esc` stops. Type a question in the card at the bottom and press `enter`. Your agent gets the page's title and address, each element with its HTML, a selector and its place in the viewport, and a screenshot of the page with the elements outlined and numbered. On development builds of React, Vue, Svelte and Angular it also gets the components and source files behind each element. The picker works on any page.
+
+## Driving the browser from an agent
+
+While a WebKit browser pane is open, `leaf browser <command>` drives it. The page gets real mouse and key events, so canvases, 3D viewers and drag-and-drop respond as they do to a person. `leaf agent setup` installs the `leaf-browser` skill, which shows coding agents how to use these.
+
+| Command | Does |
+| --- | --- |
+| `leaf browser panes` | list the browser panes; `--pane KEY` picks one when there are several |
+| `leaf browser info` | the page's title, address and viewport size |
+| `leaf browser open URL`, `back`, `forward`, `reload` | go somewhere |
+| `leaf browser snapshot [-i]` | the page as a list of elements with refs such as `@e3`; `-i` keeps only what can be acted on |
+| `leaf browser screenshot [PATH]` | save a PNG of the page, WebGL and WebGPU included |
+| `leaf browser console [--errors] [--since N]` | what the page logged, uncaught errors, rejected promises and WebGPU errors |
+| `leaf browser eval JS` | run JavaScript in the page and print the result |
+| `leaf browser click`, `dblclick`, `rightclick`, `hover TARGET` | a target is `@e3`, `x y` in CSS pixels or a CSS selector |
+| `leaf browser drag A B [C…] [--button right] [--mods shift] [--duration MS]` | press, move through the points, release |
+| `leaf browser mouse move X Y`, `down`, `up`, `wheel DY` | single mouse events |
+| `leaf browser scroll DY [--at TARGET]` | the wheel, over a target |
+| `leaf browser key CHORD…`, `type TEXT`, `fill TARGET TEXT` | the keyboard |
+| `leaf browser wait --text T`, `--selector CSS`, `--js EXPR`, `--load` | wait for the page |
+
+`--mods shift,alt,ctrl,cmd` holds modifier keys during a click, drag, scroll or mouse event. A browser pane Rex isn't showing keeps working: while an agent drives it, its window stays up off screen.
 
 `leaf browser --overlay [url]` opens the earlier browser instead: a native window floating over the Rex pane, on the Mac only. **Minimal Address Bar** in the palette hides its address strip.
 

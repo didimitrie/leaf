@@ -338,15 +338,12 @@ fn question_panel(selection: Selection, browser_pane: &str) -> io::Result<()> {
         typed: TextBox::default(),
         failed: None,
     };
-    let mut elements = vec![selection.text];
-    if let Some(screenshot) = selection.screenshot {
-        elements.push(format!("Screenshot: {screenshot}"));
-    }
     let mut ask = Ask {
         question: String::new(),
         url: String::new(),
         title: String::new(),
-        elements,
+        elements: vec![selection.text],
+        screenshot: selection.screenshot,
     };
     let mut terminal = ratatui::try_init()?;
     let result = crossterm::execute!(

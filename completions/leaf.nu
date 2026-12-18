@@ -244,6 +244,153 @@ export extern "leaf browser bar" []
 # Offer to install Terminal Browser
 export extern "leaf browser setup" []
 
+# List the browser panes an agent can drive
+export extern "leaf browser panes" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# The page's title, address and viewport
+export extern "leaf browser info" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Go to an address
+export extern "leaf browser open" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Go back
+export extern "leaf browser back" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Go forward
+export extern "leaf browser forward" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Reload the page
+export extern "leaf browser reload" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# The page as elements with refs
+export extern "leaf browser snapshot" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Save a PNG of the page
+export extern "leaf browser screenshot" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# What the page logged
+export extern "leaf browser console" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Run JavaScript in the page
+export extern "leaf browser eval" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Click an element or point
+export extern "leaf browser click" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Double-click
+export extern "leaf browser dblclick" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Right-click
+export extern "leaf browser rightclick" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Move the pointer over a target
+export extern "leaf browser hover" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Press, move through points, release
+export extern "leaf browser drag" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Move, press, release or wheel the mouse
+export extern "leaf browser mouse" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Scroll the page or an element
+export extern "leaf browser scroll" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Press keys
+export extern "leaf browser key" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Type text into the focused element
+export extern "leaf browser type" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Replace a field's value
+export extern "leaf browser fill" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
+# Wait for text, an element, a script or a load
+export extern "leaf browser wait" [
+  --pane: string             # Which browser pane, from `leaf browser panes`
+  --json                     # Print the answer as JSON
+  ...args: string
+]
+
 # Draw on a whiteboard with the agent
 export extern "leaf board" [
   --export: path             # Save the board as a picture

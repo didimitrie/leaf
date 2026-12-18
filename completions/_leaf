@@ -173,7 +173,7 @@ _leaf() {
       _arguments \
         '--webkit[use the built-in WebKit browser on macOS]' \
         '--overlay[float a WebKit window over the Rex pane instead]' \
-        '1:address or command:(bar setup)'
+        '1:address or command:(bar setup panes info open back forward reload snapshot screenshot console eval click dblclick rightclick hover drag mouse scroll key type fill wait)'
       ;;
     sim)
       if (( CURRENT == 2 )); then

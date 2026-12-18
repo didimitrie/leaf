@@ -34,6 +34,8 @@ const HELPERS: &[Helper] = &[
             "../../src/rex-layout.swift",
             "../../src/browser/surface.swift",
             "../../src/browser/design-shot.swift",
+            "../../src/browser/scripts.swift",
+            "../../src/browser/agent.swift",
             "../../src/pane-output.swift",
             "../../src/browser/main.swift",
         ],

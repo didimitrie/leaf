@@ -259,8 +259,14 @@ final class PaneWindow: NSWindow {
     /// typing into it. Saying it's key draws the caret, the selection and
     /// the page's focus as they'd look.
     var drawnByTerminal = false
-    override var isKeyWindow: Bool { drawnByTerminal || super.isKeyWindow }
-    override var isMainWindow: Bool { drawnByTerminal || super.isMainWindow }
+    /// Until when an agent is acting on the page (src/browser/agent.swift).
+    /// The overlay's app isn't active while the person types in the
+    /// terminal, and AppKit and WebKit drop mouse events for a window that
+    /// isn't key; saying it's key for the moment lets them through without
+    /// taking focus from the terminal.
+    var agentUntil = Date.distantPast
+    override var isKeyWindow: Bool { drawnByTerminal || Date() < agentUntil || super.isKeyWindow }
+    override var isMainWindow: Bool { drawnByTerminal || Date() < agentUntil || super.isMainWindow }
 
     override func sendEvent(_ event: NSEvent) {
         if handleEdgeEvent?(event) != true { super.sendEvent(event) }
@@ -275,10 +281,13 @@ final class PaneWindow: NSWindow {
 
 // MARK: - Asking the agent
 
-/// An element picked with React Grab: a short name and the context it copied.
+/// An element picked on the page (`PageScripts.picker`): a short name, the
+/// context it describes, its id in the page and where it was, in CSS pixels.
 struct Pick {
     let label: String
     let element: String
+    var id: Int = 0
+    var rect: CGRect?
 }
 
 /// Where a question to the agent stands. A failed send goes back to
@@ -470,6 +479,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     var asking = Asking.composing
     var composerShown = false
     var pointing = false
+    /// The agent's side: the control socket and the page's console.
+    var agent: BrowserAgent!
     /// The last mouse or key event delivered to this window.
     var lastInputAt = Date.distantPast
     /// The agent a question would go to. leaf passes the picked one at launch;
@@ -506,9 +517,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         close = ToolButton(symbol: "xmark", label: "Close Pane (⌘W)", target: nil, action: #selector(Browser.closePane))
         super.init()
         for button in [back, forward, reload, point, close, composer.send] { button.target = self }
-        // React Grab runs in the page's own world, where it can read React's
-        // component tree; its messages only ever add picks to the composer.
+        // The picker runs in the page's own world, where it can read the
+        // components behind an element; its messages only ever add picks to
+        // the composer.
         web.configuration.userContentController.add(self, name: "leaf")
+        web.configuration.userContentController.add(self, name: "leafConsole")
+        web.configuration.userContentController.addUserScript(
+            WKUserScript(source: PageScripts.console, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if Browser.design {
             web.configuration.userContentController.add(self, name: "leafDesign")
             // No white page behind the canvas: its empty space stays clear.
@@ -517,6 +532,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         web.configuration.userContentController.addUserScript(
             WKUserScript(source: Browser.focusScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         build()
+        agent = BrowserAgent(browser: self)
+        if !Browser.design { agent.start() }
     }
 
     /// Tells this helper whether the page's focus is somewhere text is typed,
@@ -1153,8 +1170,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        // A new document: React Grab and the focused field went with the old one.
+        // A new document: the picker and the focused field went with the old one.
         pointing = false
+        agent.record(level: "info", text: "navigated to \(webView.url?.absoluteString ?? "")")
         pageEditing = false
         updatePoint()
     }
@@ -1470,58 +1488,6 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
     // MARK: Pointing and asking
 
-    /// React Grab's bundle, unpacked by leaf beside this helper.
-    static let grabBundle: String? = {
-        guard let executable = Bundle.main.executableURL else { return nil }
-        let script = executable.deletingLastPathComponent().appendingPathComponent("react-grab.js")
-        return try? String(contentsOf: script, encoding: .utf8)
-    }()
-
-    /// Loads React Grab into the page (or uses one the page already has),
-    /// hooks its copies into this helper, and starts pointing.
-    static func grabSetup(_ bundle: String) -> String {
-        """
-        (() => {
-          if (!window.__REACT_GRAB__) {
-            window.__REACT_GRAB_DISABLED__ = true;
-            (function () {
-        \(bundle)
-            }).call(window);
-            window.__REACT_GRAB_DISABLED__ = false;
-            const grab = globalThis.__REACT_GRAB_MODULE__;
-            // No key of its own: ⌘C stays copy, and leaf's ⇧⌘C starts pointing.
-            const created = grab.init({ telemetry: false, activationKey: () => false });
-            grab.setGlobalApi(created);
-            window.__REACT_GRAB__ = window.__REACT_GRAB__ || created;
-          }
-          const api = window.__REACT_GRAB__;
-          const post = (message) => window.webkit.messageHandlers.leaf.postMessage(message);
-          let quoted = null;
-          api.registerPlugin({
-            name: "leaf",
-            hooks: {
-              onActivate: () => post({ pointing: true }),
-              onDeactivate: () => post({ pointing: false }),
-              transformCopyContent: (content) => { quoted = content; return content; },
-              onCopySuccess: (elements, content) => {
-                const element = quoted ?? content;
-                quoted = null;
-                // A comment typed in React Grab comes first, on its own line.
-                const comment = content !== element && content.endsWith("\\n" + element)
-                  ? content.slice(0, content.length - element.length - 1) : "";
-                const first = elements[0];
-                const name = first ? (api.getDisplayName(first) || "<" + first.tagName.toLowerCase() + ">") : "element";
-                post({ element, comment, label: elements.length > 1 ? elements.length + " elements" : name });
-              },
-            },
-          });
-          window.__leafGrab = api;
-          api.activate();
-          return true;
-        })();
-        """
-    }
-
     func nameAgent() {
         point.toolTip = "Point at part of the page to ask \(agentName) about it (⇧⌘C)"
         composer.field.placeholderString = "Ask \(agentName) about this…"
@@ -1547,15 +1513,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     @objc func togglePoint() {
         askWhichAgent()
         window.makeFirstResponder(web)
-        let toggle = "window.__leafGrab ? (window.__leafGrab.toggle(), true) : false"
+        let toggle = "window.__leafPick ? (window.__leafPick.toggle(), true) : false"
         web.evaluateJavaScript(toggle) { [weak self] result, _ in
             guard let self, result as? Bool != true else { return }
-            guard let bundle = Browser.grabBundle else {
-                self.showComposer(note: "Pointing isn't available: leaf's copy of React Grab is missing. Reinstall leaf.",
-                                  failed: true)
-                return
-            }
-            self.web.evaluateJavaScript(Browser.grabSetup(bundle)) { _, error in
+            self.web.evaluateJavaScript(PageScripts.picker) { _, error in
                 if let error {
                     self.showComposer(note: "This page didn't let leaf point at it (\(error.localizedDescription)).",
                                       failed: true)
@@ -1569,6 +1530,12 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "leafConsole" {
+            guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
+            agent.record(level: String((body["level"] as? String ?? "log").prefix(10)),
+                         text: String((body["text"] as? String ?? "").prefix(8000)))
+            return
+        }
         if message.name == "leafDesign" {
             guard Browser.design, message.frameInfo.isMainFrame,
                   let body = message.body as? [String: Any] else { return }
@@ -1623,7 +1590,11 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
             composer.field.stringValue = ""
             askWhichAgent()
         }
-        picks.append(Pick(label: label, element: String(element.prefix(20_000))))
+        let rect = (body["rect"] as? [NSNumber]).flatMap { r in
+            r.count == 4 ? CGRect(x: r[0].doubleValue, y: r[1].doubleValue, width: r[2].doubleValue, height: r[3].doubleValue) : nil
+        }
+        picks.append(Pick(label: label, element: String(element.prefix(20_000)),
+                          id: (body["id"] as? NSNumber)?.intValue ?? 0, rect: rect))
         let comment = (body["comment"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !comment.isEmpty && composer.field.stringValue.isEmpty { composer.field.stringValue = comment }
         asking = .composing
@@ -1697,27 +1668,50 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         composer.field.stringValue = ""
         composerShown = false
         composer.isHidden = true
-        if pointing { web.evaluateJavaScript("window.__leafGrab && window.__leafGrab.deactivate()") }
+        if pointing { web.evaluateJavaScript("window.__leafPick && window.__leafPick.deactivate()") }
         window.makeFirstResponder(web)
     }
 
     /// Hands the question to leaf, which sends it to the agent.
     @objc func sendAsk() {
         guard asking != .sending, !picks.isEmpty else { return }
+        asking = .sending
+        if pointing { web.evaluateJavaScript("window.__leafPick && window.__leafPick.deactivate()") }
+        showComposer(note: "Sending to \(agentName)…", failed: false)
         let ask: [String: Any] = [
             "question": composer.field.stringValue,
             "url": String(pickedPage.url.prefix(2000)),
             "title": String(pickedPage.title.prefix(300)),
             "elements": picks.map(\.element),
         ]
-        guard tellLeaf(["ask": ask]) else {
-            showComposer(note: "leaf stopped listening, so nothing was sent. Close this pane and open the browser again.",
-                         failed: true)
-            return
+        var marks: [CGRect?] = picks.map(\.rect)
+        // Where the picked elements are now, since the page may have
+        // scrolled; one the page dropped keeps where it was picked.
+        web.callAsyncJavaScript("return window.__leafPick ? window.__leafPick.rects(ids) : [];",
+                                arguments: ["ids": picks.map(\.id)], in: nil, in: .page) { [weak self] result in
+            guard let self else { return }
+            if case .success(let value) = result, let rects = value as? [Any] {
+                for (index, item) in rects.enumerated() where index < marks.count {
+                    if let r = item as? [NSNumber], r.count == 4 {
+                        marks[index] = CGRect(x: r[0].doubleValue, y: r[1].doubleValue,
+                                              width: r[2].doubleValue, height: r[3].doubleValue)
+                    }
+                }
+            }
+            // The picture is the page alone: the composer and bar are AppKit
+            // views over it, which WebKit's snapshot leaves out.
+            self.agent.screenshot(marks: marks, to: nil) { [weak self] shot in
+                guard let self else { return }
+                var ask = ask
+                if case .success(let info) = shot, let path = info["path"] as? String { ask["screenshot"] = path }
+                guard self.tellLeaf(["ask": ask]) else {
+                    self.asking = .composing
+                    self.showComposer(note: "leaf stopped listening, so nothing was sent. Close this pane and open the browser again.",
+                                      failed: true)
+                    return
+                }
+            }
         }
-        asking = .sending
-        if pointing { web.evaluateJavaScript("window.__leafGrab && window.__leafGrab.deactivate()") }
-        showComposer(note: "Sending to \(agentName)…", failed: false)
     }
 
     /// leaf's answer to a question, one JSON line.

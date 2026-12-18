@@ -61,6 +61,8 @@ mod boardview;
 mod browser;
 #[path = "../extensions/builtin/browser/browser_agent.rs"]
 mod browser_agent;
+#[path = "../extensions/builtin/browser/browser_drive.rs"]
+mod browser_drive;
 #[path = "../extensions/builtin/browser/browser_setup.rs"]
 mod browser_setup;
 #[path = "../extensions/builtin/browser/browserkeys.rs"]

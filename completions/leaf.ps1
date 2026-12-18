@@ -206,6 +206,27 @@ Register-ArgumentCompleter -Native -CommandName leaf -ScriptBlock {
             if ($rest.Count -eq 0) {
                 & $matching @('bar') | ForEach-Object { & $result $_ 'The built-in WebKit address bar' }
                 & $matching @('setup') | ForEach-Object { & $result $_ 'Offer to install Terminal Browser' }
+                & $matching @('panes') | ForEach-Object { & $result $_ 'List the browser panes an agent can drive' }
+                & $matching @('info') | ForEach-Object { & $result $_ 'The page''s title, address and viewport' }
+                & $matching @('open') | ForEach-Object { & $result $_ 'Go to an address' }
+                & $matching @('back') | ForEach-Object { & $result $_ 'Go back' }
+                & $matching @('forward') | ForEach-Object { & $result $_ 'Go forward' }
+                & $matching @('reload') | ForEach-Object { & $result $_ 'Reload the page' }
+                & $matching @('snapshot') | ForEach-Object { & $result $_ 'The page as elements with refs' }
+                & $matching @('screenshot') | ForEach-Object { & $result $_ 'Save a PNG of the page' }
+                & $matching @('console') | ForEach-Object { & $result $_ 'What the page logged' }
+                & $matching @('eval') | ForEach-Object { & $result $_ 'Run JavaScript in the page' }
+                & $matching @('click') | ForEach-Object { & $result $_ 'Click an element or point' }
+                & $matching @('dblclick') | ForEach-Object { & $result $_ 'Double-click' }
+                & $matching @('rightclick') | ForEach-Object { & $result $_ 'Right-click' }
+                & $matching @('hover') | ForEach-Object { & $result $_ 'Move the pointer over a target' }
+                & $matching @('drag') | ForEach-Object { & $result $_ 'Press, move through points, release' }
+                & $matching @('mouse') | ForEach-Object { & $result $_ 'Move, press, release or wheel the mouse' }
+                & $matching @('scroll') | ForEach-Object { & $result $_ 'Scroll the page or an element' }
+                & $matching @('key') | ForEach-Object { & $result $_ 'Press keys' }
+                & $matching @('type') | ForEach-Object { & $result $_ 'Type text into the focused element' }
+                & $matching @('fill') | ForEach-Object { & $result $_ 'Replace a field''s value' }
+                & $matching @('wait') | ForEach-Object { & $result $_ 'Wait for text, an element, a script or a load' }
             }
         }
         'config' {

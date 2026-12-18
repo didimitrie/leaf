@@ -14,7 +14,7 @@ pub struct Skill {
     text: &'static str,
 }
 
-pub const SKILLS: [Skill; 7] = [
+pub const SKILLS: [Skill; 8] = [
     Skill {
         name: "leaf",
         text: include_str!("../skills/leaf/SKILL.md"),
@@ -34,6 +34,10 @@ pub const SKILLS: [Skill; 7] = [
     Skill {
         name: "leaf-sim",
         text: include_str!("../skills/leaf-sim/SKILL.md"),
+    },
+    Skill {
+        name: "leaf-browser",
+        text: include_str!("../skills/leaf-browser/SKILL.md"),
     },
     Skill {
         name: "leaf-design",
