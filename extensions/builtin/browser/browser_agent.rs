@@ -345,6 +345,7 @@ fn question_panel(selection: Selection, browser_pane: &str) -> io::Result<()> {
         elements: vec![selection.text],
         screenshot: selection.screenshot,
         briefs: Vec::new(),
+        insert: false,
     };
     let mut terminal = ratatui::try_init()?;
     let result = crossterm::execute!(

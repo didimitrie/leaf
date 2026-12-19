@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Pointing at a page in the WebKit browser (`alt+p`) works on any site, without React Grab. Click an element, `shift`+click to add more, `↑` and `↓` to move to the parent and back. The agent gets one line, the question and `[leaf pick <path>.md]`. That file holds each element's name, HTML, selector and place in the viewport, the components and source files behind it on development builds of React, Vue, Svelte and Angular, and the path of a screenshot with the elements outlined and numbered.
+- Pointing at a page in the WebKit browser (`alt+p`) works on any site, without React Grab. **Select** picks elements and **Region** a dragged rectangle. Type an optional comment and press `enter` to attach: the agent's prompt gets `[leaf pick <path>.md] comment` without sending, and pointing stays on, so one prompt can name several picks. That file holds each element's name, HTML, selector and place in the viewport, the components and source files behind it on development builds of React, Vue, Svelte and Angular, and the path of a screenshot with the elements outlined and numbered.
 - `leaf browser` commands drive an open WebKit browser pane: `snapshot`, `screenshot`, `console`, `eval`, `click`, `rightclick`, `dblclick`, `hover`, `drag`, `mouse`, `scroll`, `key`, `type`, `fill`, `wait`, `open`, `back`, `forward` and `reload`. Pages get real mouse and key events, so an agent can orbit a 3D model with `leaf browser drag 400,300 600,310`. `--mods shift,alt,ctrl,cmd` holds modifier keys. `leaf agent setup` installs the `leaf-browser` skill.
 
 ## 0.22.1

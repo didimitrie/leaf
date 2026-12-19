@@ -1053,9 +1053,35 @@ pub(crate) fn deliver_rex(text: &str, beside: Option<&str>) -> Result<Agent, Age
     Ok(agent)
 }
 
+/// Puts `text` in the agent's prompt without sending it: a bracketed paste
+/// with no Enter, so the person goes on writing around it. Only in Rex;
+/// elsewhere `text` is sent as `deliver` sends it.
+pub fn insert(text: &str) -> Result<Agent, AgentFailed> {
+    crate::Feature::Agents
+        .require()
+        .map_err(AgentFailed::Unavailable)?;
+    if !matches!(
+        crate::host::Host::detect(),
+        None | Some(crate::host::Host::Rex)
+    ) {
+        return deliver(text);
+    }
+    let session = rex_session().ok_or(AgentFailed::NoTmux)?;
+    let config = config::load().unwrap_or_default();
+    let agents = Agents(&config.agents);
+    let agent = find_rex(&session, agents.picked().as_deref(), &agents)?;
+    let pasted = format!("\u{1b}[200~{}\u{1b}[201~", text.replace("\u{1b}[201~", ""));
+    write_raw(&session, &agent.pane, &pasted)?;
+    Ok(agent)
+}
+
 /// Pastes `text` into the agent pane `pane` and submits it.
 fn write_agent(session: &str, pane: &str, text: &str) -> Result<(), AgentFailed> {
-    let payload = serde_json::json!({ "data": submission(text) }).to_string();
+    write_raw(session, pane, &submission(text))
+}
+
+fn write_raw(session: &str, pane: &str, data: &str) -> Result<(), AgentFailed> {
+    let payload = serde_json::json!({ "data": data }).to_string();
     let output = rex_cmd(
         &[
             "block".into(),

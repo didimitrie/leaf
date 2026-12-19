@@ -118,6 +118,31 @@ enum PageScripts {
         const tag = document.createElement("div");
         box.style.cssText = "position:fixed;pointer-events:none;z-index:" + top + ";border:2px solid #3b82f6;background:rgba(59,130,246,.12);border-radius:3px;display:none;box-sizing:border-box;";
         tag.style.cssText = "position:fixed;pointer-events:none;z-index:" + top + ";font:11px/18px -apple-system,system-ui,sans-serif;color:#fff;background:#3b82f6;padding:0 6px;border-radius:4px;display:none;white-space:nowrap;";
+        // Select picks elements; Region drags a rectangle. The switch sits
+        // at the top of the page while pointing, with `s` and `r` as keys.
+        const modes = document.createElement("div");
+        modes.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:" + top + ";display:flex;gap:2px;padding:3px;border-radius:9px;background:rgba(24,24,27,.92);box-shadow:0 4px 14px rgba(0,0,0,.25);font:12px/1 -apple-system,system-ui,sans-serif;";
+        const modeButtons = {};
+        for (const [key, name] of [["select", "Select"], ["region", "Region"]]) {
+          const button = document.createElement("button");
+          button.textContent = name;
+          button.style.cssText = "all:unset;cursor:default;padding:6px 12px;border-radius:6px;color:#e4e4e7;";
+          modeButtons[key] = button;
+          modes.append(button);
+        }
+        let mode = "select";
+        let drag = null;
+        const setMode = (next) => {
+          mode = next;
+          for (const [key, button] of Object.entries(modeButtons)) {
+            button.style.background = key === mode ? "rgba(59,130,246,.35)" : "transparent";
+          }
+          show(null);
+        };
+        const onBar = (event) => {
+          const path = event.composedPath ? event.composedPath() : [event.target];
+          return path.includes(modes);
+        };
         let active = false;
         let current = null;
         let below = [];
@@ -246,42 +271,95 @@ enum PageScripts {
           tag.style.left = Math.max(0, r.left) + "px";
           tag.style.top = (r.top > 22 ? r.top - 20 : Math.min(window.innerHeight - 20, r.bottom + 2)) + "px";
         };
-        const pick = (el, more) => {
+        // Pointing stays on after a pick: the card asks for a comment, and
+        // the next click adds to the same pick until it's attached.
+        const pick = (el) => {
           if (!el) return;
           const id = next++;
           picked.set(id, el);
           const { text, label, brief } = describe(el);
           post({ element: text, label, brief, comment: "", id, rect: rectOf(el) });
-          if (!more) api.deactivate();
+        };
+        // A region names the smallest element around it for context.
+        const pickRegion = (x, y, w, h) => {
+          const id = next++;
+          const rect = [Math.round(x), Math.round(y), Math.round(w), Math.round(h)];
+          picked.set(id, { rect });
+          let around = deepAt(x + w / 2, y + h / 2);
+          while (around && around !== document.documentElement) {
+            const r = around.getBoundingClientRect();
+            if (r.left <= x && r.top <= y && r.right >= x + w && r.bottom >= y + h) break;
+            around = around.parentElement;
+          }
+          let text = "a region of the page\nat: x " + rect[0] + ", y " + rect[1] + ", " + rect[2] + "×" + rect[3] + " (CSS pixels in the viewport)";
+          let brief = "region " + rect[2] + "×" + rect[3];
+          if (around && around !== document.documentElement) {
+            const inside = describe(around);
+            text += "\ninside this element:\n" + inside.text;
+            brief += " in " + inside.brief;
+          }
+          post({ element: text, label: "region", brief, comment: "", id, rect });
         };
         const swallow = (event) => {
           if (!active) return;
+          if (onBar(event)) {
+            if (event.type === "click") setMode(event.target === modeButtons.region ? "region" : "select");
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+          }
+          if (mode === "region") region(event);
           event.preventDefault();
           event.stopImmediatePropagation();
         };
+        const region = (event) => {
+          if (event.type === "pointerdown" && event.button === 0) {
+            drag = { x: event.clientX, y: event.clientY };
+          } else if (event.type === "pointerup" && drag) {
+            const x = Math.min(drag.x, event.clientX), y = Math.min(drag.y, event.clientY);
+            const w = Math.abs(event.clientX - drag.x), h = Math.abs(event.clientY - drag.y);
+            drag = null;
+            show(null);
+            if (w > 4 && h > 4) pickRegion(x, y, w, h);
+          }
+        };
         const onMove = (event) => {
-          if (!active) return;
+          if (!active || onBar(event)) return;
+          if (mode === "region") {
+            if (!drag) return;
+            const x = Math.min(drag.x, event.clientX), y = Math.min(drag.y, event.clientY);
+            Object.assign(box.style, { display: "block", left: x + "px", top: y + "px",
+              width: Math.abs(event.clientX - drag.x) + "px", height: Math.abs(event.clientY - drag.y) + "px" });
+            tag.style.display = "none";
+            return;
+          }
           below = [];
           show(deepAt(event.clientX, event.clientY));
         };
         const onClick = (event) => {
           if (!active) return;
+          const bar = onBar(event);
           swallow(event);
-          pick(current || deepAt(event.clientX, event.clientY), event.shiftKey);
+          if (bar || mode === "region") return;
+          pick(current || deepAt(event.clientX, event.clientY));
         };
         const onKey = (event) => {
           if (!active) return;
           if (event.key === "Escape") { swallow(event); api.deactivate(); }
+          else if ((event.key === "s" || event.key === "r") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            swallow(event); setMode(event.key === "r" ? "region" : "select");
+          }
           else if (event.key === "ArrowUp" && current && current.parentElement && current !== document.body) {
             swallow(event); below.push(current); show(current.parentElement);
           } else if (event.key === "ArrowDown" && below.length) { swallow(event); show(below.pop()); }
-          else if (event.key === "Enter" && current) { swallow(event); pick(current, event.shiftKey); }
+          else if (event.key === "Enter" && current && mode === "select") { swallow(event); pick(current); }
         };
         const api = {
           activate() {
             if (active) return;
             active = true;
-            document.documentElement.append(box, tag);
+            document.documentElement.append(box, tag, modes);
+            setMode(mode);
             window.addEventListener("pointermove", onMove, true);
             for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "contextmenu", "auxclick"]) window.addEventListener(type, swallow, true);
             window.addEventListener("click", onClick, true);
@@ -292,7 +370,8 @@ enum PageScripts {
             if (!active) return;
             active = false;
             show(null);
-            box.remove(); tag.remove();
+            drag = null;
+            box.remove(); tag.remove(); modes.remove();
             window.removeEventListener("pointermove", onMove, true);
             for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "contextmenu", "auxclick"]) window.removeEventListener(type, swallow, true);
             window.removeEventListener("click", onClick, true);
@@ -303,6 +382,7 @@ enum PageScripts {
           rects(ids) {
             return ids.map((id) => {
               const el = picked.get(id);
+              if (el && el.rect) return el.rect;
               return el && el.isConnected ? rectOf(el) : null;
             });
           },

@@ -54,6 +54,10 @@ pub struct Ask {
     /// innermost component. With them the agent gets a one-line prompt.
     #[serde(default)]
     pub briefs: Vec<String>,
+    /// Put the pick in the agent's prompt without sending it, for the
+    /// person to write around. Such an ask has no question.
+    #[serde(default)]
+    pub insert: bool,
 }
 
 /// A line the helper writes.
@@ -161,6 +165,18 @@ impl Ask {
         )
     }
 
+    /// What an attached pick puts in the agent's prompt: the pick file and
+    /// the person's comment, then a space to type on.
+    pub fn attachment(&self, pick: &str) -> String {
+        let comment = one_line(&self.question, 2000);
+        let pick = one_line(pick, 1000);
+        if comment.is_empty() {
+            format!("[leaf pick {pick}] ")
+        } else {
+            format!("[leaf pick {pick}] {comment} ")
+        }
+    }
+
     fn question(&self) -> &str {
         match self.question.trim() {
             "" => "Explain what this is and where it comes from in the code.",
@@ -230,6 +246,9 @@ impl Ask {
                 "\nA screenshot of the page as it was sent, with the elements outlined and numbered as above: {}\n",
                 one_line(path, 1000)
             ));
+        }
+        if self.insert {
+            return out;
         }
         out.push('\n');
         out.push_str(self.question());
@@ -320,6 +339,7 @@ pub(crate) fn answer(line: &str, mut show_address: impl FnMut(String)) -> Option
     let pick = Pick::save(&mut ask);
     let prompt = ask.prompt();
     let sent = match pick.and_then(|pick| pick.write(&prompt)) {
+        Some(path) if ask.insert => crate::agent::insert(&ask.attachment(&path)),
         Some(path) => crate::agent::deliver(&ask.line(&path)),
         None => crate::agent::deliver(&prompt),
     };
@@ -807,6 +827,7 @@ mod tests {
             elements: elements.iter().map(|e| (*e).to_owned()).collect(),
             screenshot: None,
             briefs: Vec::new(),
+            insert: false,
         }
     }
 
@@ -875,6 +896,27 @@ mod tests {
             ask("", &["<p>x</p>"]).line("/p.md"),
             "Explain what this is and where it comes from in the code. [leaf pick /p.md]"
         );
+    }
+
+    #[test]
+    fn an_attached_pick_carries_the_comment_after_it() {
+        assert_eq!(
+            ask("", &["<p>x</p>"]).attachment("/p/1.md"),
+            "[leaf pick /p/1.md] "
+        );
+        assert_eq!(
+            ask("too\nwide", &["<p>x</p>"]).attachment("/p/1.md"),
+            "[leaf pick /p/1.md] too wide "
+        );
+    }
+
+    #[test]
+    fn an_inserted_pick_file_has_no_question() {
+        let mut page = ask("", &["<button>Save</button>"]);
+        page.insert = true;
+        let prompt = page.prompt();
+        assert!(!prompt.contains("Explain what this is"), "{prompt}");
+        assert!(prompt.trim_end().ends_with(DATA_END), "{prompt}");
     }
 
     #[test]

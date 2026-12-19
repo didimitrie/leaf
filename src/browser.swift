@@ -267,6 +267,12 @@ final class PaneWindow: NSWindow {
     var agentUntil = Date.distantPast
     override var isKeyWindow: Bool { drawnByTerminal || Date() < agentUntil || super.isKeyWindow }
     override var isMainWindow: Bool { drawnByTerminal || Date() < agentUntil || super.isMainWindow }
+    /// Keys an agent sends that nothing handles would beep; the person
+    /// didn't press them.
+    override func noResponder(for selector: Selector) {
+        if Date() < agentUntil { return }
+        super.noResponder(for: selector)
+    }
 
     override func sendEvent(_ event: NSEvent) {
         if handleEdgeEvent?(event) != true { super.sendEvent(event) }
@@ -310,7 +316,7 @@ final class Composer: NSView {
     override var isFlipped: Bool { true }
 
     init() {
-        send = ToolButton(symbol: "arrow.up.circle.fill", label: "Send", target: nil,
+        send = ToolButton(symbol: "paperclip.circle.fill", label: "Attach", target: nil,
                           action: #selector(Browser.sendAsk))
         super.init(frame: .zero)
         wantsLayer = true
@@ -332,7 +338,7 @@ final class Composer: NSView {
         field.cell?.isScrollable = true
         field.lineBreakMode = .byTruncatingHead
         addSubview(field)
-        send.image = NSImage(systemSymbolName: "arrow.up.circle.fill", accessibilityDescription: "Send")?
+        send.image = NSImage(systemSymbolName: "paperclip.circle.fill", accessibilityDescription: "Attach")?
             .withSymbolConfiguration(.init(pointSize: 18, weight: .regular))
         addSubview(send)
         note.font = .systemFont(ofSize: 11)
@@ -1491,7 +1497,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
     func nameAgent() {
         point.toolTip = "Point at part of the page to ask \(agentName) about it (⇧⌘C)"
-        composer.field.placeholderString = "Ask \(agentName) about this…"
+        composer.field.placeholderString = "Add a comment, or press Enter to attach"
     }
 
     /// Writes one request line for leaf; false when leaf is gone.
@@ -1594,11 +1600,15 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         let rect = (body["rect"] as? [NSNumber]).flatMap { r in
             r.count == 4 ? CGRect(x: r[0].doubleValue, y: r[1].doubleValue, width: r[2].doubleValue, height: r[3].doubleValue) : nil
         }
+        if picks.isEmpty || asking != .composing {
+            picks = []
+            pickedPage = (web.url?.absoluteString ?? "", web.title ?? "")
+            composer.field.stringValue = ""
+            askWhichAgent()
+        }
         picks.append(Pick(label: label, element: String(element.prefix(20_000)),
                           brief: String((body["brief"] as? String ?? "").prefix(300)),
                           id: (body["id"] as? NSNumber)?.intValue ?? 0, rect: rect))
-        let comment = (body["comment"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if !comment.isEmpty && composer.field.stringValue.isEmpty { composer.field.stringValue = comment }
         asking = .composing
         showComposer(note: nil, failed: false)
     }
@@ -1664,23 +1674,26 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         if picks.isEmpty { closeComposer() } else { showComposer(note: nil, failed: false) }
     }
 
-    func closeComposer() {
+    func closeComposer(keepPointing: Bool = false) {
+        if !picks.isEmpty { web.evaluateJavaScript("window.__leafPick && window.__leafPick.forget(\(picks.map(\.id)))") }
         picks = []
         asking = .composing
         composer.field.stringValue = ""
         composerShown = false
         composer.isHidden = true
-        if pointing { web.evaluateJavaScript("window.__leafPick && window.__leafPick.deactivate()") }
+        if pointing && !keepPointing { web.evaluateJavaScript("window.__leafPick && window.__leafPick.deactivate()") }
         window.makeFirstResponder(web)
     }
 
     /// Hands the question to leaf, which sends it to the agent.
+    /// Attaches the picks, and the comment if any, to the agent's prompt
+    /// without sending it. Pointing stays on for the next pick.
     @objc func sendAsk() {
         guard asking != .sending, !picks.isEmpty else { return }
         asking = .sending
-        if pointing { web.evaluateJavaScript("window.__leafPick && window.__leafPick.deactivate()") }
-        showComposer(note: "Sending to \(agentName)…", failed: false)
+        showComposer(note: "Attaching to \(agentName)'s prompt…", failed: false)
         let ask: [String: Any] = [
+            "insert": true,
             "question": composer.field.stringValue,
             "url": String(pickedPage.url.prefix(2000)),
             "title": String(pickedPage.title.prefix(300)),
@@ -1737,10 +1750,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
             agentName = agent
             nameAgent()
             asking = .sent(agent: agent)
-            showComposer(note: "Sent to \(agent). Its answer is in the \(agent) pane.", failed: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            showComposer(note: "Attached to \(agent)'s prompt.", failed: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
                 guard let self, case .sent = self.asking else { return }
-                self.closeComposer()
+                self.closeComposer(keepPointing: true)
             }
         } else if let failed = object["failed"] as? [String: Any] {
             let message = failed["message"] as? String ?? "Sending failed for a reason leaf didn't give."
